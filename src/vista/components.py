@@ -20,10 +20,17 @@ class CustomButton(tk.Button):
             cursor="hand2",
             **kwargs
         )
-        # ELIMINA ESTA LÍNEA QUE CAUSA EL ERROR:
-        # self.bind("<Enter>", lambda e: self.config(alpha_channel=0.9))
-        # Efecto hover simple
-        self.bind("<Enter>", lambda e: self.config(alpha_channel=0.9)) # Opcional: podrías cambiar el color ligeramente
+        # Efecto hover: oscurece el botón al pasar el ratón
+        self._color = color
+        self.bind("<Enter>", lambda e: self.config(bg=self._darken(color)))
+        self.bind("<Leave>", lambda e: self.config(bg=self._color))
+
+    def _darken(self, hex_color: str) -> str:
+        """Devuelve una versión más oscura del color hex dado"""
+        hex_color = hex_color.lstrip("#")
+        r, g, b = (int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+        r, g, b = max(0, r - 30), max(0, g - 30), max(0, b - 30)
+        return f"#{r:02x}{g:02x}{b:02x}"
 
 class CustomLabelFrame(tk.LabelFrame):
     """Marco con etiqueta estilizado"""

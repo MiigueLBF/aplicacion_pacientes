@@ -7,7 +7,7 @@ from typing import Optional
 @dataclass
 class Paciente:
     """Modelo de datos para un paciente"""
-    #id: str
+    id: str
     nombre: str
     apellido: str
     género: str
@@ -22,7 +22,7 @@ class Paciente:
             fecha = datetime.fromisoformat(fecha["$date"].replace("Z", "+00:00"))
         
         return cls(
-            #id=data.get("_id"),
+            id=data.get("_id"),
             nombre=data.get("nombre"),
             apellido=data.get("apellido"),
             género=data.get("género"),
@@ -33,7 +33,7 @@ class Paciente:
     def to_dict(self) -> dict:
         """Convertir a diccionario"""
         return {
-            #"id": self.id,
+            "id": self.id,
             "nombre": self.nombre,
             "apellido": self.apellido,
             "género": self.género,

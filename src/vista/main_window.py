@@ -9,6 +9,8 @@ from src.dependencias.settings import app_config
 from .components import CustomButton, CustomLabelFrame, FormEntry, ComboBoxField, TreeViewFrame
 
 
+
+
 class MainWindow:
     """Ventana principal de la aplicación"""
     
@@ -16,6 +18,7 @@ class MainWindow:
         self.root = root
         self.root.title(app_config.title)
         self.root.geometry(f"{app_config.window_width}x{app_config.window_height}")
+
 
         # A) OBTENER INSTANCIA
         self.db = Database.getInstance()
@@ -29,6 +32,7 @@ class MainWindow:
         self.service = PacienteService()
 
         # D) CREAR LA INTERFAZ
+        self.mapa_pacientes = {} # Diccionario para guardar Nombre -> ID
         self._create_ui()
 
     
@@ -58,8 +62,8 @@ class MainWindow:
         form_frame = CustomLabelFrame(self.frame_pacientes, "Información del Paciente")
         form_frame.pack(fill=tk.X, padx=10, pady=10)
         
-        #self.entry_id = FormEntry(form_frame, "ID:")
-        #self.entry_id.pack(fill=tk.X, pady=5)
+        self.entry_id = FormEntry(form_frame, "ID:")
+        self.entry_id.pack(fill=tk.X, pady=5)
         
         self.entry_nombre = FormEntry(form_frame, "Nombre:")
         self.entry_nombre.pack(fill=tk.X, pady=5)
@@ -124,6 +128,9 @@ class MainWindow:
         self.combo_pacientes = ComboBoxField(select_frame, "Paciente:", [])
         self.combo_pacientes.pack(fill=tk.X, pady=5)
         
+        # Llama a _limpiar_texto_combo cada vez que el usuario elija a alguien
+        self.combo_pacientes.combo.bind("<<ComboboxSelected>>", self._limpiar_texto_combo)
+
         CustomButton(
             select_frame,
             "Ver Tensiones",
@@ -169,6 +176,23 @@ class MainWindow:
         )
         self.treeview_tensiones.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
     
+    def _limpiar_texto_combo(self, event):
+        """Muestra solo el nombre en el combo tras la selección y guarda el ID"""
+        seleccion = self.combo_pacientes.get() # Obtiene "ID - Nombre"
+        
+        if " - " in seleccion:
+            # 1. Separamos el ID del Nombre
+            partes = seleccion.split(" - ")
+            self.id_paciente_actual = partes[0].strip() # Guardamos el ID internamente
+            nombre_solo = partes[1].strip()            # Guardamos el nombre
+            
+            # 2. Borramos el texto feo del combo y ponemos solo el nombre
+            self.combo_pacientes.combo.set(nombre_solo)
+            
+            # 3. (Opcional) Cargar las tensiones automáticamente al seleccionar
+            self._mostrar_tensiones_paciente()
+
+
     def _create_import_tab(self):
         """Crear pestaña de importación de datos"""
         frame = CustomLabelFrame(self.frame_import, "Importar Datos JSON")
@@ -208,7 +232,7 @@ class MainWindow:
         """Agregar nuevo paciente"""
         try:
             if not all([
-                #self.entry_id.get(),
+                self.entry_id.get(),
                 self.entry_nombre.get(),
                 self.entry_apellido.get(),
                 self.combo_genero.get(),
@@ -220,7 +244,7 @@ class MainWindow:
             fecha = datetime.strptime(self.entry_fecha.get(), "%Y-%m-%d")
             
             paciente = Paciente(
-                #id=self.entry_id.get(),
+                id=self.entry_id.get(),
                 nombre=self.entry_nombre.get(),
                 apellido=self.entry_apellido.get(),
                 género=self.combo_genero.get(),
@@ -241,14 +265,14 @@ class MainWindow:
     def _actualizar_paciente(self):
         """Actualizar datos de paciente"""
         try:
-            #if not self.entry_id.get():
-                #messagebox.showwarning("Advertencia", "Completa el ID del paciente")
-                #return
+            if not self.entry_id.get():
+                messagebox.showwarning("Advertencia", "Completa el ID del paciente")
+                return
             
             fecha = datetime.strptime(self.entry_fecha.get(), "%Y-%m-%d")
             
             paciente = Paciente(
-                #id=self.entry_id.get(),
+                id=self.entry_id.get(),
                 nombre=self.entry_nombre.get(),
                 apellido=self.entry_apellido.get(),
                 género=self.combo_genero.get(),
@@ -267,14 +291,14 @@ class MainWindow:
     def _eliminar_paciente(self):
         """Eliminar paciente"""
         try:
-            #if not self.entry_id.get():
-             #   messagebox.showwarning("Advertencia", "Completa el ID del paciente")
-              #  return
-            
-            #if messagebox.askyesno(
-             #   "Confirmación",
-              #  f"¿Eliminar paciente {self.entry_id.get()}? Esto también eliminará sus tensiones."
-            #):
+            if not self.entry_id.get():
+                messagebox.showwarning("Advertencia", "Completa el ID del paciente")
+                return
+
+            if messagebox.askyesno(
+                "Confirmación",
+                f"¿Eliminar paciente {self.entry_id.get()}? Esto también eliminará sus tensiones."
+            ):
                 if self.service.eliminar_paciente(self.entry_id.get()):
                     messagebox.showinfo("Éxito", "Paciente eliminado correctamente")
                     self._limpiar_formulario()
@@ -286,7 +310,7 @@ class MainWindow:
     
     def _limpiar_formulario(self):
         """Limpiar formulario"""
-        #self.entry_id.clear()
+        self.entry_id.clear()
         self.entry_nombre.clear()
         self.entry_apellido.clear()
         self.combo_genero.set("")
@@ -296,6 +320,8 @@ class MainWindow:
         """Refrescar tabla de pacientes"""
         self.treeview_pacientes.delete_all()
         pacientes = self.service.listar_pacientes()
+        
+        self.mapa_pacientes = {f"{p.nombre} {p.apellido}".strip(): p.id for p in pacientes}
         
         for p in pacientes:
             self.treeview_pacientes.insert([
@@ -309,13 +335,13 @@ class MainWindow:
 
         # 2. LA PARTE QUE FALTA: Actualizar el desplegable de la otra pestaña
         if hasattr(self, 'combo_pacientes'):
-        # Creamos una lista de strings con el ID o el Nombre (o ambos)
-            nombres_pacientes = [f"{p.nombre}" for p in pacientes]
+            # Creamos una lista de strings con Nombre Apellido (sin espacio inicial)
+            nombres_pacientes = [f"{p.nombre} {p.apellido}".strip() for p in pacientes]
         
-        # Le pasamos la lista al widget de Tkinter
+            # Le pasamos la lista al widget de Tkinter
             self.combo_pacientes.combo.config(values=nombres_pacientes)
         
-        # Opcional: Seleccionar el primero por defecto si hay alguno
+            # Opcional: Seleccionar el primero por defecto si hay alguno
             if nombres_pacientes:
                 self.combo_pacientes.combo.current(0)
         
@@ -329,39 +355,47 @@ class MainWindow:
         if selection:
             paciente = self.service.obtener_paciente(selection[0])
             if paciente:
-                #self.entry_id.set(paciente.id)
+                self.entry_id.set(paciente.id)
                 self.entry_nombre.set(paciente.nombre)
                 self.entry_apellido.set(paciente.apellido)
                 self.combo_genero.set(paciente.género)
                 self.entry_fecha.set(paciente.fechaNacimiento.strftime("%Y-%m-%d"))
     
     # ============= EVENTOS TENSIONES =============
-    
-    def _mostrar_tensiones_paciente(self):
-        """Mostrar tensiones del paciente seleccionado"""
-        # 1. Obtenemos el texto completo del combo (ej: "65f... - Ana")
-        seleccion = self.combo_pacientes.get()
         
-        if not seleccion:
+    def _mostrar_tensiones_paciente(self):
+        """Mostrar tensiones usando el mapa de nombres e IDs"""
+        
+        # 1. Obtenemos el nombre que hay en el combo (ej: "Lucía Gómez")
+        nombre_seleccionado = self.combo_pacientes.get()
+        
+        if not nombre_seleccionado:
             messagebox.showwarning("Advertencia", "Selecciona un paciente")
             return
 
-        # 2. Extraemos solo el ID. 
-        # split(" - ")[0] toma lo que está ANTES del guion.
-        paciente_id_limpio = seleccion.split(" - ")[0].strip()
+        # 2. Buscamos el ID real en nuestro diccionario secreto
+        # Si el nombre existe en el mapa, nos dará el ID hexadecimal largo
+        paciente_id_final = self.mapa_pacientes.get(nombre_seleccionado)
 
-        # DIAGNÓSTICO: Mira la terminal de VS Code al pulsar el botón
-        print(f"DEBUG: Buscando tensiones para el ID -> '{paciente_id_limpio}'")
+        # Si no lo encuentra en el mapa (quizás el combo aún tiene el "ID - Nombre")
+        if not paciente_id_final and " - " in nombre_seleccionado:
+            paciente_id_final = nombre_seleccionado.split(" - ")[0].strip()
 
-        # 3. Limpiamos la tabla antes de cargar nuevos datos
+        if not paciente_id_final:
+            print(f"DEBUG: No se pudo encontrar un ID para '{nombre_seleccionado}'")
+            return
+
+        # DIAGNÓSTICO: Ahora verás el ID real en la consola, no el nombre
+        print(f"DEBUG: Buscando tensiones para el ID -> '{paciente_id_final}'")
+
+        # 3. Limpiamos y llamamos al servicio
         self.treeview_tensiones.delete_all()
-        
-        # 4. Llamamos al servicio con el ID limpio
-        tensiones = self.service.obtener_tensiones_paciente(paciente_id_limpio)
+        tensiones = self.service.obtener_tensiones_paciente(paciente_id_final)
         
         if not tensiones:
-            print("DEBUG: No se encontraron tensiones para este ID en la base de datos.")
+            print(f"DEBUG: No se encontraron tensiones en la DB para el ID: {paciente_id_final}")
 
+        # 4. Llenamos la tabla
         for t in tensiones:
             self.treeview_tensiones.insert([
                 t.fecha.strftime("%Y-%m-%d %H:%M") if hasattr(t.fecha, 'strftime') else t.fecha,

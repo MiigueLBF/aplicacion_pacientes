@@ -23,17 +23,6 @@ class Tension:
     _id: Optional[str] = None
 
     @classmethod
-    def obtener_tensiones_paciente(self, paciente_id):
-        coleccion = self.db.get_collection("tensiones")
-        # EL NOMBRE ENTRE COMILLAS DEBE SER IGUAL AL DE COMPASS
-        query = {"idPaciente": paciente_id} 
-        cursor = list(coleccion.find(query))
-    
-        # IMPORTANTE: Mira si esto imprime algo en la consola de VS Code
-        print(f"DEBUG: Buscando {paciente_id} - Encontrados: {len(cursor)}")
-    
-        return [Tension.from_dict(t) for t in cursor]
-
     def from_dict(cls, data: dict) -> "Tension":
         """Crear instancia desde diccionario"""
         fecha = data.get("fecha")
@@ -41,7 +30,7 @@ class Tension:
             fecha = datetime.fromisoformat(fecha["$date"].replace("Z", "+00:00"))
         
         return cls(
-            idPaciente=data.get("idPaciente"),
+            idPaciente=data.get("idPaciente") or data.get("id_paciente"),
             sistolica=data.get("sistolica"),
             diastolica=data.get("diastolica"),
             metodo=data.get("metodo"),
@@ -52,7 +41,7 @@ class Tension:
             fecha=fecha,
             valoracion=data.get("valoracion"),
             valorEnRango=data.get("valorEnRango"),
-            _id=data.get("_id")
+            _id=str(data.get("_id")) if data.get("_id") else None
         )
 
     def to_dict(self) -> dict:

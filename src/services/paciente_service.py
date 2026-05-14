@@ -3,7 +3,7 @@ from typing import List, Optional
 from src.esquemas import Paciente, Tension
 from src.dependencias.settings import mongo_config
 from src.repositorio.database import Database
-
+from bson import ObjectId
 
 class PacienteService:
     """Servicio para operaciones CRUD de pacientes"""
@@ -101,12 +101,23 @@ class PacienteService:
             return False
     
     def obtener_tensiones_paciente(self, paciente_id: str) -> List[Tension]:
-        """Obtener todas las tensiones de un paciente"""
+        """Obtener todas las tensiones de un paciente."""
         try:
             self._init_collections()
+
+            # DIAGNÓSTICO: muestra la estructura real de un documento de tensión
+            primer_doc = self.tensiones_col.find_one()
+            if primer_doc:
+                claves = {k: v for k, v in primer_doc.items() if "paciente" in k.lower() or k == "_id"}
+                print(f"DEBUG ESTRUCTURA tensiones: {claves}")
+            else:
+                print("DEBUG: La colección de tensiones está VACÍA")
+
             tensiones = []
-            for doc in self.tensiones_col.find({"idPaciente": paciente_id}).sort("fecha", -1):
+            query = {"$or": [{"idPaciente": paciente_id}, {"id_paciente": paciente_id}]}
+            for doc in self.tensiones_col.find(query).sort("fecha", -1):
                 tensiones.append(Tension.from_dict(doc))
+            print(f"DEBUG - Buscado: {paciente_id} | Encontrados: {len(tensiones)}")
             return tensiones
         except Exception as e:
             print(f"✗ Error al obtener tensiones: {e}")
